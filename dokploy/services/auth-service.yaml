@@ -1,0 +1,26 @@
+name: auth-service
+type: application
+source:
+  provider: gitlab
+  branch: dusty-icebreaker
+build:
+  context: .
+  dockerfile: apps/auth-service/Dockerfile
+runtime:
+  port: 4001
+  healthcheck:
+    path: /health
+    expected_status: 200
+    expected_body_contains: '"ok":true'
+domain:
+  host: auth.shoptimal.holy-water.app
+  tls: letsencrypt
+network:
+  alias: shoptimal-auth
+env_keys:
+  - NODE_ENV
+  - LOG_LEVEL
+  - AUTH_PORT
+  - POSTGRES_URL
+  - JWT_SECRET
+env_template: apps/auth-service/.env.example

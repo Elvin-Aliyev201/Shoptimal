@@ -1,0 +1,25 @@
+name: web
+type: application
+source:
+  provider: gitlab
+  branch: dusty-icebreaker
+build:
+  context: .
+  dockerfile: apps/web/Dockerfile
+runtime:
+  port: 3000
+  healthcheck:
+    path: /
+    expected_status: 200
+domain:
+  host: shoptimal.holy-water.app
+  tls: letsencrypt
+network:
+  alias: shoptimal-web
+env_keys:
+  - NODE_ENV
+  - NEXT_PUBLIC_AUTH_URL
+  - NEXT_PUBLIC_CATALOG_URL
+  - NEXT_PUBLIC_ORDER_URL
+  - NEXT_PUBLIC_AI_URL
+env_template: apps/web/.env.example

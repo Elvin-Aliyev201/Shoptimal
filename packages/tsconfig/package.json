@@ -1,0 +1,12 @@
+{
+  "name": "@shoptimal/tsconfig",
+  "version": "0.0.0",
+  "private": true,
+  "license": "UNLICENSED",
+  "files": [
+    "base.json",
+    "node-service.json",
+    "next-app.json",
+    "react-library.json"
+  ]
+}

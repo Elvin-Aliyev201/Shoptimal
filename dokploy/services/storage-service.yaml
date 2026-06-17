@@ -1,0 +1,32 @@
+name: storage-service
+type: application
+source:
+  provider: github
+  repository: mahooo0/shoptimal
+  branch: main
+build:
+  context: .
+  dockerfile: apps/storage-service/Dockerfile
+runtime:
+  port: 4006
+  healthcheck:
+    path: /health
+    expected_status: 200
+    expected_body_contains: '"ok":true'
+volumes:
+  - name: storage-data
+    mount: /data
+domain:
+  host: storage.shoptimal.holy-water.app
+  tls: letsencrypt
+network:
+  alias: shoptimal-storage
+env_keys:
+  - NODE_ENV
+  - LOG_LEVEL
+  - STORAGE_PORT
+  - STORAGE_DIR
+  - STORAGE_PUBLIC_URL
+  - MAX_UPLOAD_BYTES
+  - JWT_SECRET
+env_template: apps/storage-service/.env.example

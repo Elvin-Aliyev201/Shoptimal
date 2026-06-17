@@ -1,0 +1,22 @@
+name: shoptimal-elasticsearch
+type: database
+engine: elasticsearch
+version: '8.15.0'
+image: docker.elastic.co/elasticsearch/elasticsearch:8.15.0
+network:
+  alias: shoptimal-elasticsearch
+runtime:
+  port: 9200
+  volume: shoptimal-esdata
+environment:
+  discovery.type: single-node
+  xpack.security.enabled: 'false'
+  ES_JAVA_OPTS: '-Xms512m -Xmx512m'
+exposed:
+  internal_only: true                # 9200 not reachable from public internet
+notes: |
+  Consumed by: catalog-service (ELASTICSEARCH_URL=http://shoptimal-elasticsearch:9200).
+  Skeleton phase — no auth on ES (xpack.security.enabled=false). Add ES credentials
+  in a future milestone before going to real production.
+  Heap is intentionally small (512m) — matches Phase 1 dev infra.
+  Skeleton indices: created lazily by catalog-service when first product is indexed.

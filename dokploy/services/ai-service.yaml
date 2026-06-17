@@ -1,0 +1,42 @@
+name: ai-service
+type: application
+source:
+  provider: gitlab
+  branch: dusty-icebreaker
+build:
+  context: .
+  dockerfile: apps/ai-service/Dockerfile
+runtime:
+  port: 4004
+  healthcheck:
+    path: /health
+    expected_status: 200
+    expected_body_contains: '"ok":true'
+domain:
+  host: ai.shoptimal.holy-water.app
+  tls: letsencrypt
+network:
+  alias: shoptimal-ai
+env_keys:
+  - NODE_ENV
+  - LOG_LEVEL
+  - AI_PORT
+  - CATALOG_URL
+  - ORDER_URL
+  - WEB_URL
+  - ANTHROPIC_API_KEY
+  - LLM_MODEL
+  - WHATSAPP_PHONE_NUMBER_ID
+  - WHATSAPP_ACCESS_TOKEN
+  - WHATSAPP_VERIFY_TOKEN
+  - INSTAGRAM_VERIFY_TOKEN
+  - META_PAGE_ACCESS_TOKEN
+  - TELEGRAM_BOT_TOKEN
+env_template: apps/ai-service/.env.example
+notes: |
+  Webhook endpoints exposed under this subdomain:
+    POST/GET https://ai.shoptimal.holy-water.app/webhooks/whatsapp
+    POST/GET https://ai.shoptimal.holy-water.app/webhooks/instagram
+    POST     https://ai.shoptimal.holy-water.app/webhooks/telegram
+  Configure these URLs in Meta/Telegram provider dashboards AFTER the app is
+  live and TLS is issued.

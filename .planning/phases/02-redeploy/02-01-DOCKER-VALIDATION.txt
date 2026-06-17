@@ -1,0 +1,54 @@
+Docker build validation — Plan 02-01 Task 3
+Run date: 2026-05-21
+
+Part A — Static /health route check (all 5 backend services):
+  auth-service:      PASS  (apps/auth-service/src/index.ts:19)
+  catalog-service:   PASS  (apps/catalog-service/src/index.ts:27)
+  order-service:     PASS  (apps/order-service/src/index.ts:24)
+  ai-service:        PASS  (apps/ai-service/src/index.ts:29)
+  analytics-service: PASS  (apps/analytics-service/src/index.ts:19)
+
+Part B — Dockerfile build matrix:
+  auth-service:      SKIPPED — see build-auth-service.log
+  catalog-service:   SKIPPED — see build-catalog-service.log
+  order-service:     SKIPPED — see build-order-service.log
+  ai-service:        SKIPPED — see build-ai-service.log
+  analytics-service: SKIPPED — see build-analytics-service.log
+  web:               SKIPPED — see build-web.log
+
+Reason for Part B SKIPPED:
+  The `docker` CLI is installed (Docker version 29.1.5) but the Docker
+  daemon is not running on this host. The Docker socket
+  (/Users/muhemmedibrahimov/.docker/run/docker.sock) does not exist:
+
+      failed to connect to the docker API at
+      unix:///Users/muhemmedibrahimov/.docker/run/docker.sock; check if
+      the path is correct and if the daemon is running
+
+  Docker Desktop is not installed (`/Applications/Docker.app` missing)
+  and Colima is not available. No local container runtime is currently
+  reachable, so the build matrix cannot execute in this environment.
+
+  Per plan context: "If `docker` is not available, the task should be
+  skipped with a note in SUMMARY.md — do NOT fail the whole plan over
+  this." This SKIP is the plan-sanctioned fallback path.
+
+Compensating controls:
+  1. Static /health route check (Part A) PASSED for all 5 backend services.
+     This catches the most likely cause of a Plan 02-05 smoke-test failure
+     (missing route) at source level.
+  2. The Dockerfile structure for all 6 services was inspected and follows
+     the same canonical pattern (Phase 1 plan e2d8257):
+       FROM node:20-alpine AS builder
+       corepack enable + pnpm install --no-frozen-lockfile
+       prisma generate (where applicable)
+       FROM node:20-alpine (runtime) + tsx CMD
+     Web uses Next.js standalone output. No Dockerfile diverges from the
+     established baseline that previously built (per Phase 1 commits).
+  3. Dokploy itself performs the build during deploy in Plan 02-04. Any
+     Dockerfile regression will surface there with a Dokploy build log.
+
+Recommended follow-up:
+  Re-run this validation locally once Docker Desktop or Colima is
+  available, OR rely on the Dokploy build step in Plan 02-04 as the
+  authoritative buildability check.

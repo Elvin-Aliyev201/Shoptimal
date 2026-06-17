@@ -1,0 +1,25 @@
+name: shoptimal-postgres
+type: database
+engine: postgres
+version: '16'
+image: postgres:16-alpine
+network:
+  alias: shoptimal-postgres
+runtime:
+  port: 5432
+  volume: shoptimal-pgdata
+credentials:
+  user: shoptimal
+  database: shoptimal
+  password: '${DOKPLOY_GENERATED}'   # Dokploy generates and stores this; reference via secret
+exposed:
+  internal_only: true                # Do NOT expose 5432 to public internet
+backups:
+  enabled: true
+  schedule: '0 3 * * *'              # Daily at 03:00 UTC
+  retention_days: 7
+notes: |
+  Consumed by: auth-service, catalog-service, order-service, analytics-service.
+  POSTGRES_URL value the apps will use:
+    postgresql://shoptimal:<DOKPLOY_GENERATED_PASSWORD>@shoptimal-postgres:5432/shoptimal
+  The password is copied into each app's POSTGRES_URL env var in Plan 04.

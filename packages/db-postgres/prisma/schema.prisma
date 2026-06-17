@@ -1,0 +1,316 @@
+// Postgres schema for Shoptimal. Postgres is source of truth; Elasticsearch is
+// the projection for storefront/AI search.
+
+generator client {
+  provider = "prisma-client-js"
+  output   = "../generated/client"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("POSTGRES_URL")
+}
+
+enum UserRole {
+  owner
+  manager
+  staff
+  customer
+}
+
+enum UserType {
+  user
+  company
+}
+
+enum OtpPurpose {
+  register
+  login
+}
+
+enum OrderStatus {
+  pending
+  paid
+  shipped
+  delivered
+  cancelled
+}
+
+enum AttributeType {
+  string
+  number
+  enum
+  boolean
+}
+
+model Company {
+  id          String   @id @default(uuid()) @db.Uuid
+  slug        String   @unique
+  name        String
+  phone       String?
+  description String?
+  createdAt   DateTime @default(now())
+
+  users      User[]
+  products   Product[]
+  orders     Order[]
+  addresses  CompanyAddress[]
+  categories Category[]
+  attributes Attribute[]
+}
+
+model CompanyAddress {
+  id        String   @id @default(uuid()) @db.Uuid
+  companyId String   @db.Uuid
+  name      String
+  latitude  Float
+  longitude Float
+  createdAt DateTime @default(now())
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@index([companyId])
+}
+
+model User {
+  id            String   @id @default(uuid()) @db.Uuid
+  email         String   @unique
+  name          String?
+  phone         String?
+  userType      UserType @default(user)
+  role          UserRole @default(customer)
+  companyId     String?  @db.Uuid
+  emailVerified Boolean  @default(false)
+  company       Company? @relation(fields: [companyId], references: [id])
+  createdAt     DateTime @default(now())
+
+  otpCodes OtpCode[]
+
+  @@index([companyId])
+}
+
+model OtpCode {
+  id         String     @id @default(uuid()) @db.Uuid
+  email      String
+  userId     String?    @db.Uuid
+  codeHash   String
+  purpose    OtpPurpose
+  attempts   Int        @default(0)
+  expiresAt  DateTime
+  consumedAt DateTime?
+  createdAt  DateTime   @default(now())
+
+  user User? @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([email, purpose])
+  @@index([expiresAt])
+}
+
+// ─────────────────── Catalog ───────────────────
+
+model Category {
+  id        String   @id @default(uuid()) @db.Uuid
+  companyId String   @db.Uuid
+  parentId  String?  @db.Uuid
+  name      String
+  slug      String
+  position  Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  company        Company             @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  parent         Category?           @relation("CategoryTree", fields: [parentId], references: [id], onDelete: SetNull)
+  children       Category[]          @relation("CategoryTree")
+  products       ProductCategory[]
+  attributeLinks CategoryAttribute[]
+
+  @@unique([companyId, slug])
+  @@index([companyId, parentId])
+}
+
+/// Global per-company attribute definition (e.g. "color", "brand", "ram").
+/// Linked to one or more categories via CategoryAttribute.
+model Attribute {
+  id        String        @id @default(uuid()) @db.Uuid
+  companyId String        @db.Uuid
+  key       String // machine key: "ram"
+  label     String // display label: "RAM"
+  type      AttributeType
+  unit      String? // "GB", "kg" etc.
+  options   String[]      @default([]) // for type=enum
+  createdAt DateTime      @default(now())
+  updatedAt DateTime      @updatedAt
+
+  company           Company             @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  categoryLinks     CategoryAttribute[]
+  productAttributes ProductAttribute[]
+
+  @@unique([companyId, key])
+  @@index([companyId])
+}
+
+model CategoryAttribute {
+  categoryId      String  @db.Uuid
+  attributeId     String  @db.Uuid
+  isRequired      Boolean @default(false)
+  isFilterable    Boolean @default(true)
+  isVariationAxis Boolean @default(false)
+  displayOrder    Int     @default(0)
+
+  category  Category  @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  attribute Attribute @relation(fields: [attributeId], references: [id], onDelete: Cascade)
+
+  @@id([categoryId, attributeId])
+  @@index([attributeId])
+}
+
+model Product {
+  id            String   @id @default(uuid()) @db.Uuid
+  companyId     String   @db.Uuid
+  sku           String
+  slug          String
+  name          String
+  description   String
+  brand         String?
+  /// For simple products: actual price. For variant products: representative
+  /// "from" price (auto-set to min(variant.priceAmount) on write).
+  priceAmount   Int
+  priceCurrency String   @db.Char(3)
+  /// For simple products only. Variant products track stock per-variant.
+  stock         Int      @default(0)
+  hasVariants   Boolean  @default(false)
+  /// Attribute keys that vary across variants, e.g. ["color","ram"].
+  /// Must be subset of variation axes defined on product's categories.
+  variationAxes String[] @default([])
+  isActive      Boolean  @default(true)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  company           Company            @relation(fields: [companyId], references: [id])
+  categories        ProductCategory[]
+  variants          ProductVariant[]
+  images            ProductImage[]
+  productAttributes ProductAttribute[]
+  orderItems        OrderItem[]
+
+  @@unique([companyId, sku])
+  @@unique([companyId, slug])
+  @@index([companyId, isActive])
+  @@index([companyId, brand])
+}
+
+/// Typed value of an Attribute on a specific Product.
+/// Exactly one of valueString / valueNumber / valueBool is populated based on Attribute.type.
+model ProductAttribute {
+  productId   String   @db.Uuid
+  attributeId String   @db.Uuid
+  valueString String?
+  valueNumber Float?
+  valueBool   Boolean?
+
+  product   Product   @relation(fields: [productId], references: [id], onDelete: Cascade)
+  attribute Attribute @relation(fields: [attributeId], references: [id], onDelete: Cascade)
+
+  @@id([productId, attributeId])
+  @@index([attributeId, valueString])
+  @@index([attributeId, valueNumber])
+}
+
+model ProductVariant {
+  id            String   @id @default(uuid()) @db.Uuid
+  productId     String   @db.Uuid
+  sku           String
+  priceAmount   Int
+  priceCurrency String   @db.Char(3)
+  stock         Int      @default(0)
+  /// {color:"silver", ram:"24GB"} — keys must match Product.variationAxes.
+  options       Json     @default("{}")
+  isActive      Boolean  @default(true)
+  position      Int      @default(0)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  product Product        @relation(fields: [productId], references: [id], onDelete: Cascade)
+  images  VariantImage[]
+
+  @@unique([productId, sku])
+  @@index([productId])
+}
+
+model ProductCategory {
+  productId  String @db.Uuid
+  categoryId String @db.Uuid
+
+  product  Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  category Category @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+
+  @@id([productId, categoryId])
+  @@index([categoryId])
+}
+
+/// Image hosted by storage-service. `key` is the storage path, `url` is the
+/// resolved CDN/Traefik URL stored for convenience.
+model ProductImage {
+  id        String  @id @default(uuid()) @db.Uuid
+  productId String  @db.Uuid
+  url       String
+  key       String
+  altText   String?
+  isPrimary Boolean @default(false)
+  position  Int     @default(0)
+  width     Int?
+  height    Int?
+
+  product Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@index([productId])
+}
+
+model VariantImage {
+  id        String  @id @default(uuid()) @db.Uuid
+  variantId String  @db.Uuid
+  url       String
+  key       String
+  altText   String?
+  position  Int     @default(0)
+
+  variant ProductVariant @relation(fields: [variantId], references: [id], onDelete: Cascade)
+
+  @@index([variantId])
+}
+
+// ─────────────────── Orders ───────────────────
+
+model Order {
+  id              String      @id @default(uuid()) @db.Uuid
+  companyId       String      @db.Uuid
+  customerEmail   String?
+  customerPhone   String?
+  status          OrderStatus @default(pending)
+  totalAmount     Int
+  totalCurrency   String      @db.Char(3)
+  shippingAddress String?
+  source          String?
+  createdAt       DateTime    @default(now())
+  updatedAt       DateTime    @updatedAt
+
+  company Company     @relation(fields: [companyId], references: [id])
+  items   OrderItem[]
+
+  @@index([companyId, status])
+}
+
+model OrderItem {
+  id           String  @id @default(uuid()) @db.Uuid
+  orderId      String  @db.Uuid
+  productId    String  @db.Uuid
+  variantId    String? @db.Uuid
+  qty          Int
+  unitPriceAmt Int
+  unitPriceCcy String  @db.Char(3)
+
+  order   Order   @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  product Product @relation(fields: [productId], references: [id])
+
+  @@index([orderId])
+}
